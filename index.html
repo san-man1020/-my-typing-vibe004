@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>專業級 Podcast 播放器</title>
+    <style>
+        :root {
+            --primary-color: #00d1b2;
+            --bg-color: #1a1a1a;
+            --card-bg: #2d2d2d;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Segoe UI', "Microsoft JhengHei", sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .player-container {
+            background: var(--card-bg);
+            padding: 40px;
+            border-radius: 30px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            width: 600px;
+            text-align: center;
+        }
+
+        /* 巨大的等化器 Canvas */
+        #visualizer {
+            width: 100%;
+            height: 200px;
+            background: #000;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            border: 2px solid #444;
+        }
+
+        .controls {
+            margin-bottom: 30px;
+        }
+
+        .controls button {
+            background: #444;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            margin: 0 5px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: 0.2s;
+        }
+
+        .controls button:hover { background: var(--primary-color); }
+        .controls button:active { transform: scale(0.9); }
+
+        .slider-section {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            text-align: left;
+        }
+
+        .slider-group {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .slider-group label {
+            width: 100px;
+            font-size: 14px;
+            color: #ccc;
+        }
+
+        input[type=range] {
+            flex-grow: 1;
+            cursor: pointer;
+            accent-color: var(--primary-color);
+        }
+
+        .value-display {
+            width: 60px;
+            font-family: monospace;
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+
+        .keyboard-hint {
+            margin-top: 30px;
+            font-size: 12px;
+            color: #777;
+            border-top: 1px solid #444;
+            padding-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="player-container">
+    <h1 style="margin-top:0">Podcast Player</h1>
+    
+    <canvas id="visualizer"></canvas>
+
+    <audio id="audio" crossorigin="anonymous" src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"></audio>
+
+    <div class="controls">
+        <button id="btnBack">⏪ 倒轉 10s</button>
+        <button id="btnPlay">▶ 播放</button>
+        <button id="btnPause">⏸ 暫停</button>
+        <button id="btnForward">快轉 10s ⏩</button>
+    </div>
+
+    <div class="slider-section">
+        <div class="slider-group">
+            <label>音量調整</label>
+            <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.8">
+            <div class="value-display" id="volVal">80%</div>
+        </div>
+
+        <div class="slider-group">
+            <label>播放速度</label>
+            <input type="range" id="speedSlider" min="0.33" max="3" step="0.01" value="1">
+            <div class="value-display" id="speedVal">1.00x</div>
+        </div>
+    </div>
+
+    <div class="keyboard-hint">
+        捷徑：⬅ 倒轉 | ➡ 快轉 | ⬆ 加速 | ⬇ 減速
+    </div>
+</div>
+
+<script>
+    const audio = document.getElementById('audio');
+    const canvas = document.getElementById('visualizer');
+    const ctx = canvas.getContext('2d');
+    
+    const volSlider = document.getElementById('volumeSlider');
+    const speedSlider = document.getElementById('speedSlider');
+    const volVal = document.getElementById('volVal');
+    const speedVal = document.getElementById('speedVal');
+
+    // --- 1. Web Audio API 等化器實作 ---
+    let audioCtx, analyser, source, dataArray;
+
+    function initAudio() {
+        if (audioCtx) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        source = audioCtx.createMediaElementSource(audio);
+        source.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        
+        analyser.fftSize = 256;
+        const bufferLength = analyser.frequencyBinCount;
+        dataArray = new Uint8Array(bufferLength);
+        
+        draw();
+    }
+
+    function draw() {
+        requestAnimationFrame(draw);
+        analyser.getByteFrequencyData(dataArray);
+
+        // 清除畫布
+        ctx.fillStyle = 'black';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const barWidth = (canvas.width / dataArray.length) * 2.5;
+        let x = 0;
+
+        for (let i = 0; i < dataArray.length; i++) {
+            const barHeight = dataArray[i] * 0.8;
+            // 顏色隨頻率變化
+            ctx.fillStyle = `rgb(0, ${barHeight + 100}, 200)`;
+            ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+            x += barWidth + 1;
+        }
+    }
+
+    // --- 2. 控制邏輯 ---
+    document.getElementById('btnPlay').onclick = () => {
+        initAudio(); // 啟動分析器
+        audio.play();
+    };
+    document.getElementById('btnPause').onclick = () => audio.pause();
+    document.getElementById('btnForward').onclick = () => audio.currentTime += 10;
+    document.getElementById('btnBack').onclick = () => audio.currentTime -= 10;
+
+    // --- 3. 拖曳控制 ---
+    volSlider.oninput = (e) => {
+        const val = e.target.value;
+        audio.volume = val;
+        volVal.innerText = Math.round(val * 100) + "%";
+    };
+
+    speedSlider.oninput = (e) => {
+        const val = e.target.value;
+        updateSpeed(val);
+    };
+
+    function updateSpeed(val) {
+        // 限制在 0.33 到 3 之間
+        const finalVal = Math.max(0.33, Math.min(3, val));
+        audio.playbackRate = finalVal;
+        speedSlider.value = finalVal;
+        speedVal.innerText = parseFloat(finalVal).toFixed(2) + "x";
+    }
+
+    // --- 4. 鍵盤捷徑 ---
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') {
+            audio.currentTime += 10;
+        } else if (e.key === 'ArrowLeft') {
+            audio.currentTime -= 10;
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault(); // 防止視窗捲動
+            updateSpeed(parseFloat(audio.playbackRate) + 0.1);
+        } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            updateSpeed(parseFloat(audio.playbackRate) - 0.1);
+        }
+    });
+</script>
+
+</body>
+</html>
